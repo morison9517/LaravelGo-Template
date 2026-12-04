@@ -1,0 +1,78 @@
+# プッシュとプルリクエストのたびに、書式・静的チェック・テスト・画面の型/組み立てを自動で確かめる。
+# ローカルで同じことをするコマンドは README の「品質チェック」を参照。
+name: CI
+
+on:
+    push:
+        branches: [main, master]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    go:
+        name: Go
+        runs-on: ubuntu-latest
+        services:
+            mysql:
+                image: mysql:8.4
+                env:
+                    MYSQL_ROOT_PASSWORD: password
+                    MYSQL_DATABASE: laravel
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd "mysqladmin ping -h 127.0.0.1 -ppassword"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 20
+        env:
+            # テストは <DB名>_test_1 などの複製DBを作るので、作成権限のある root で繋ぐ。
+            DATABASE_URL: mysql://root:password@127.0.0.1:3306/laravel
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+
+            - name: Check formatting
+              run: |
+                  unformatted=$(gofmt -l $(git ls-files '*.go'))
+                  if [ -n "$unformatted" ]; then
+                      echo "gofmt が必要なファイル:"; echo "$unformatted"; exit 1
+                  fi
+
+            - name: Vet
+              run: go vet ./...
+
+            - name: Test
+              run: go test -race ./...
+
+    frontend:
+        name: Frontend
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Typecheck
+              run: npm run types:check
+
+            - name: Lint and format
+              run: npm run check
+
+            - name: Build assets
+              run: npm run build

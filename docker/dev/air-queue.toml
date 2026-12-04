@@ -1,0 +1,32 @@
+# =============================================================================
+# air-queue.toml = キューのワーカーを、保存のたびに再ビルドして再起動する設定
+#
+#   キュー = 時間のかかる処理をリクエストの外で順番に実行する仕組み。メール送信などに使う。
+#   アプリ本体(air-web.toml)とは別の置き場で作るので、2つが取り合いにならない。
+#   表の変更はアプリ本体が当てるので、こちらは作業を待つだけ。
+# =============================================================================
+
+root = "."
+tmp_dir = "storage/framework/air-queue"
+
+[build]
+cmd = "go build -o ./storage/framework/air-queue/app ."
+entrypoint = ["./storage/framework/air-queue/app", "queue:work"]
+
+include_ext = ["go", "sql"]
+include_file = ["go.mod", "go.sum", ".env"]
+exclude_dir = ["node_modules", "public", "resources", "storage", "docs", ".git", ".vscode"]
+
+delay = 400
+stop_on_error = true
+poll = true
+poll_interval = 1000
+
+send_interrupt = true
+kill_delay = "20s"
+
+[log]
+main_only = true
+
+[misc]
+clean_on_exit = true

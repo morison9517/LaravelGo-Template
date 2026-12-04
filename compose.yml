@@ -1,0 +1,153 @@
+# =============================================================================
+# compose.yml = 開発用の構成(アプリ・DB・キュー・Vite)
+#
+#   Dockerfile  = イメージの作り方
+#   compose.yml = 複数のコンテナをまとめて動かす設定(+ どうつなぐか)
+#
+#   ▼ 使うコマンドは実質これだけ
+#       docker compose up          起動(ログが流れる。Ctrl+Cで停止)
+#       docker compose up -d       起動(裏で動かす)
+#       docker compose down        停止
+#       docker compose logs -f app アプリのログを見る
+#
+#   ▼ サービスは4つ(Laravel は役割ごとにプロセスを分けるのが流儀)
+#       db    … MySQL
+#       app   … アプリ本体(Go)。保存すると作り直して再起動。表も自動で作る
+#       queue … キューのワーカー。時間のかかる処理をリクエストの外で実行する
+#       vite  … 画面(React)の開発サーバー。保存すると再読み込みなしで反映
+#
+#   ★ポート番号について
+#     他のテンプレートと同時に起動しても衝突しないよう、番号をずらしてある。
+#         Flask版 5000/3307  Gin版 8080/3308  Django版 8000/3309  Echo版 1323/3310
+#         Laravel Go版   … アプリ 8001 / DB 3311 / Vite 5173(★この版)
+#         Laravel Rust版 … アプリ 8002 / DB 3312 / Vite 5174
+# =============================================================================
+
+# app と queue で同じ設定を使うので、1か所に書いて名前(&go-app)を付けておく。
+x-go-app: &go-app
+  build:
+    context: .
+    # dev = 保存すると再ビルドする開発用イメージ(Dockerfile の dev)
+    target: dev
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    # ★Dockerの中では、DBの住所はサービス名 "db" になる(.env の DATABASE_URL より優先される)。
+    DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME}
+    # ホスト(自分のPC)から繋げるよう、全てのインターフェースで待ち受ける。
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: 8001
+  volumes:
+    # ★開発でいちばん重要な1行。自分のPCのフォルダをコンテナにマウントする(保存 → 反映)。
+    - .:/app
+    # モジュールとビルドキャッシュを残すボリューム。無いと保存のたびに数十秒かかる。
+    - go_mod_cache:/go/pkg/mod
+    - go_build_cache:/root/.cache/go-build
+
+services:
+  # ===========================================================================
+  # db = MySQL
+  # ===========================================================================
+  db:
+    # ★latest にすると勝手に新しい版になって壊れるので番号で固定する。
+    image: mysql:8.4
+    restart: unless-stopped
+
+    environment:
+      # ${...} は .env の値を差し込む指定。パスワードをこのファイルに直接書かない。
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      TZ: Asia/Tokyo
+
+    ports:
+      # "ホスト側:コンテナ側"。DBeaver から繋ぐときは 3311(接続情報は docs/SETUP.md)。
+      - "3311:3306"
+
+    volumes:
+      # DBのデータを名前付きボリュームに置く。down してもデータが残る(down -v で消える)。
+      - db_data:/var/lib/mysql
+      # ボリュームを初めて作るときに1回だけ動く初期化(テスト用DBを作る権限)。
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      # ★MySQLは起動してから使えるまで10〜30秒かかる。本当に使えるかを確かめてからアプリを動かす。
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # ===========================================================================
+  # app = アプリ本体(Laravel for Go)
+  # ===========================================================================
+  app:
+    <<: *go-app
+
+    ports:
+      - "8001:8001"
+
+    healthcheck:
+      # /up は Laravel が最初から用意している「生きてます」の窓口。
+      # ★初回は依存の取得とビルドに数分かかるので、待つ時間を長めにしてある。
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:8001/up"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 300s
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ===========================================================================
+  # queue = キューのワーカー
+  # ===========================================================================
+  queue:
+    <<: *go-app
+    command: ["air", "-c", "docker/dev/air-queue.toml"]
+
+    depends_on:
+      # ★表を作るのはアプリ本体なので、アプリが本当に動き出してから始める。
+      app:
+        condition: service_healthy
+
+  # ===========================================================================
+  # vite = 画面(React + Tailwind)の開発サーバー
+  # ===========================================================================
+  vite:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    working_dir: /app
+
+    # 部品を揃えてから起動する(揃っていれば数秒で終わる)。
+    # ★exec と init は「止めて」の合図を Vite まで届けるため(npm を挟むと届かない)。届かないと public/hot(開発サーバーがいる、という
+    #   印のファイル)が残り、次に Vite なしで開いたとき画面が真っ白になる。
+    command: sh -c "npm install --no-audit --no-fund && exec ./node_modules/.bin/vp dev"
+    init: true
+
+    environment:
+      # vite.config.ts がこれを見て、コンテナ向けの設定(外から繋げる・ポーリング)に切り替える。
+      VITE_IN_DOCKER: "true"
+      VITE_PORT: 5173
+
+    ports:
+      - "5173:5173"
+
+    volumes:
+      - .:/app
+      # ★node_modules はコンテナ専用のボリュームに置く。WindowsとLinuxでは中身が違い、共有すると壊れる。
+      - node_modules:/app/node_modules
+
+# =============================================================================
+# 名前付きボリュームの宣言。
+#   docker compose down -v でボリュームごと消える(=DBのデータが全部消える)。
+#   DBの調子がおかしいときの最終手段。
+# =============================================================================
+volumes:
+  db_data:
+  go_mod_cache:
+  go_build_cache:
+  node_modules:

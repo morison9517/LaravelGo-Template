@@ -1,0 +1,38 @@
+# =============================================================================
+# air-web.toml = Dockerの中で「保存したら作り直して再起動」する設定(アプリ本体用)
+#
+#   .go を保存 → 作り直す → 表の変更(マイグレーション)を当てる → 起動、までを自動でやる。
+#   ★だから「DBに表を作るコマンド」を打つ必要がない。仲間が足した表も、起動するだけで揃う。
+#
+#   ★プロジェクト直下の .air.toml は、Dockerを使わず手元で npm run dev するとき用(公式のまま)。
+# =============================================================================
+
+root = "."
+tmp_dir = "storage/framework/air"
+
+[build]
+cmd = "go build -o ./storage/framework/air/app ."
+entrypoint = ["sh", "docker/dev/serve.sh"]
+
+# 画面(resources/)は Vite が受け持つので、ここでは見張らない。
+include_ext = ["go", "html", "sql"]
+include_file = ["go.mod", "go.sum", ".env"]
+exclude_dir = ["node_modules", "public", "resources/js", "resources/css", "storage", "docs", ".git", ".vscode"]
+
+delay = 400
+
+# ★書きかけで作り直しに失敗しても、古いアプリを動かし続ける(他の人の確認を止めない)。
+stop_on_error = true
+
+# ★Windowsのフォルダをマウントするとファイル変更の通知が届かないことがあるので、ポーリングにする。
+poll = true
+poll_interval = 500
+
+send_interrupt = true
+kill_delay = "5s"
+
+[log]
+main_only = true
+
+[misc]
+clean_on_exit = true
