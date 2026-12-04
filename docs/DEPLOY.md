@@ -39,7 +39,7 @@ docker compose version
 
 ```bash
 git clone <リポジトリのURL>
-cd case_laravel-go
+cd <リポジトリ名>    # clone でできたフォルダ。リポジトリと同じ名前(例:LaravelGo-Template)
 ```
 
 ### ③ `.env` を作る

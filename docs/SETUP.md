@@ -20,7 +20,8 @@
 ## 初回セットアップ
 
 ```bash
-git clone <リポジトリのURL> && cd case_laravel-go
+git clone <リポジトリのURL>
+cd <リポジトリ名>                    # clone でできたフォルダ。リポジトリと同じ名前(例:LaravelGo-Template)
 cp .env.example .env                 # Windows: Copy-Item .env.example .env
 docker compose up --build
 ```
