@@ -72,24 +72,55 @@ POST /tasks/42/completion
 
 ---
 
-## ディレクトリ構成
+## フォルダの地図
+
+ルート直下のファイルが多く見えますが、**機能を足すときに開くのは ★ の付いた場所だけ**です。
+下に行くほど触る頻度が下がります。いちばん下の段は、ツールが読む設定ファイルです。
 
 ```
-bootstrap/app.go        アプリの配線(ルート・ミドルウェア・DB・マイグレーション・キュー・定期実行)。自動探索はしない
-routes/web.go           画面のルート。api.go は /api/*(JSON)
-handlers/<resource>/    リソースごとのハンドラ。Index/Create/Store/Show/Edit/Update/Destroy のみ
-actions/                複数のハンドラ・ジョブ・コマンドから使う業務処理
-models/                 モデル(構造体)と、そのスコープ・ポリシー
-events/ listeners/      ドメインイベントとリスナー(キュー実行可)
-jobs/ commands/         キューのジョブ / CLI コマンドと定期実行(schedule.go)
-database/               migrations(前進のみ)/ factories / seeders
-resources/js/
-  pages/                1ファイル = 1画面。inertia.Render("Tasks/Index") が pages/Tasks/Index.tsx を指す
-  components/ layouts/  部品 / 共通レイアウト
-  types/                props の型(models.ts)と全ページ共通の props(inertia.d.ts)
-tests/feature/          機能テスト(tests.New(t) で隔離されたアプリとDB)
-docker/                 開発の自動再ビルド(air)・MySQL 初期化・本番 Nginx
-docs/                   SETUP / ARCHITECTURE / Laravelhelp / DEPLOY
+LaravelGo-Template/
+│
+│ ★ 機能を足すときに触る ─────────────────────────────
+├── routes/web.go            画面のルート。api.go は /api/*(JSON)
+├── handlers/<resource>/     リソースごとのハンドラ。Index/Create/Store/Show/Edit/Update/Destroy のみ
+├── models/                  モデル(構造体)と、そのスコープ・ポリシー
+├── actions/                 複数のハンドラ・ジョブ・コマンドから使う業務処理
+├── events/ listeners/       ドメインイベントとリスナー(キュー実行可)
+├── jobs/ commands/          キューのジョブ / CLI コマンドと定期実行(schedule.go)
+├── database/                migrations(前進のみ)/ factories / seeders
+├── resources/
+│   ├── js/pages/            1ファイル = 1画面。inertia.Render("Tasks/Index") が pages/Tasks/Index.tsx を指す
+│   ├── js/components/       部品。js/layouts/ は共通レイアウト
+│   ├── js/types/            props の型(models.ts)と全ページ共通の props(inertia.d.ts)
+│   ├── css/app.css          Tailwind の入口
+│   └── views/app.html       HTML の外枠(1枚だけ)
+├── tests/feature/           機能テスト(tests.New(t) で隔離されたアプリとDB)
+│
+│ 配線(新しいリソースを足したときに数行)─────────────────
+├── bootstrap/app.go         ルート・ミドルウェア・マイグレーション・キュー・定期実行の登録。自動探索はしない
+├── services/                アプリ全体で使うサービス(services.From(ctx) で取り出す)
+├── security/                CSP(全レスポンスに nonce 付きのヘッダーを付ける)
+├── main.go                  起動の入口。bootstrap を呼ぶだけ
+│
+│ 環境・運用(たまに)──────────────────────────────
+├── compose.yml              開発(app / queue / db / vite)
+├── compose.prod.yml         本番(Nginx・HTTPS)
+├── Dockerfile               開発と本番のイメージ
+├── docker/                  開発の自動再ビルド(air)・MySQL 初期化・本番 Nginx
+├── .env.example             設定の見本。コピーして .env にする
+├── docs/                    SETUP / ARCHITECTURE / Laravelhelp / DEPLOY
+├── .github/                 CI と Dependabot
+├── public/                  そのまま配るファイル(favicon・robots.txt)。build/ は npm run build の出力
+├── storage/                 ログ・セッション・アップロード(中身は Git に入れない)
+│
+│ ツールが読むもの(ふだん開かない)────────────────────
+├── go.mod / go.sum                    Go の依存
+├── package.json / package-lock.json   npm の依存
+├── vite.config.ts / tsconfig.json     Vite と TypeScript の設定
+├── .air.toml                Docker を使わず手元で動かすとき用(公式のまま。Docker では docker/dev/ の方を使う)
+├── .vscode/                 エディタ設定と推薦拡張
+├── AGENTS.md / CLAUDE.md / .agents/   AI エージェント向けの説明とスキル
+└── .gitignore ほか          Git・Docker が読む除外設定
 ```
 
 ---
