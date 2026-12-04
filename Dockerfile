@@ -49,7 +49,7 @@ CMD ["air", "-c", "docker/dev/air-web.toml"]
 # assets = 画面(React + Tailwind)を本番用に組み立てる
 #   出来上がるのは public/build/ のCSSとJSだけ。Node は本番イメージには入らない。
 # -----------------------------------------------------------------------------
-FROM node:24-bookworm-slim AS assets
+FROM node:26-bookworm-slim AS assets
 
 WORKDIR /app
 
