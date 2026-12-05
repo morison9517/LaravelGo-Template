@@ -1,5 +1,7 @@
 // ログインとログアウト(GET/POST /login、POST /logout)。
 // 試行制限はメール×IP で 5回/15分(loginLimit)。回数は cache 表に置くので、アプリを複数台にしても正しく数えられる。
+// 回数は照合の前に数え(rate.Attempt)、成功したらそのメールの分だけ消す。照合の後で数えると(Check→Hit)、
+// 同時に送られた分は全部が照合まで進んでしまう。
 
 package sessions
 
@@ -51,7 +53,7 @@ func Store(r *web.Request) *web.Response {
 	// ★IPだけで数えない。ハッカソン会場のように全員が同じ回線だと、1人の失敗で全員が締め出されるため。
 	key := "login:" + strings.ToLower(form.Email) + "|" + r.IP()
 
-	if _, err := rate.Check(r, key, loginLimit); err != nil {
+	if _, err := rate.Attempt(r, key, loginLimit); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			// 回数は少しずつ戻る(トークンバケット)。5回使い切ると、次の1回までは約3分。
 			minutes := max(int(math.Ceil(tooMany.RetryAfter.Minutes())), 1)
@@ -67,8 +69,6 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if user == nil {
-		_ = rate.Hit(r, key, loginLimit)
-
 		return web.Invalid("email", "メールアドレスかパスワードが違います。")
 	}
 

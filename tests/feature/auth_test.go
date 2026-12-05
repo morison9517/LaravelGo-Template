@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/database/factories"
+	"app/models"
 	"app/tests"
 )
 
@@ -79,6 +80,21 @@ func TestLoginLocksAfterFiveFailures(t *testing.T) {
 	client.Post("/login", url.Values{"email": {user.Email}, "password": {"password"}}).
 		AssertRedirect("/dashboard").
 		AssertAuthenticatedAs(&user)
+}
+
+func TestEmailVariantsDoNotReachTheSameAccount(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.User, func(u *models.User) { u.Email = "taro@example.com" })
+
+	for _, email := range []string{
+		"t\u00e0ro@example.com",
+		"taro@ex\u00e1mple.com",
+		"\u00adtaro@example.com",
+		"\uff54aro@example.com",
+	} {
+		client.From("/login").Post("/login", url.Values{"email": {email}, "password": {"password"}}).
+			AssertGuest()
+	}
 }
 
 func TestTheDashboardIsForLoggedInUsersOnly(t *testing.T) {
