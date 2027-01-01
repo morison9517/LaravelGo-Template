@@ -21,7 +21,7 @@
 # ★Goの版は 1.27.4 のように最後の番号まで書く。
 #   1.27 とだけ書くと、PCに残っている古い 1.27.x が使われ続け、
 #   「Goが古い」と言ってビルドに失敗する(人によって通ったり通らなかったりする)。
-FROM golang:1.27.4-bookworm AS base
+FROM golang:1.27.5-bookworm AS base
 
 WORKDIR /app
 
@@ -76,7 +76,7 @@ RUN go build -ldflags="-s -w" -o /out/app .
 # prod = 本番用の完成品(AWSに置くのはこれ)
 #   実行ファイル1個 + 組み立て済みの画面 + 書き込み用の storage/ だけ。Go も Node も入っていない。
 # -----------------------------------------------------------------------------
-FROM alpine:3.24 AS prod
+FROM alpine:3.25 AS prod
 
 # ca-certificates … 外部サイトへHTTPSで通信するために必要
 # tzdata          … 日本時間を扱うために必要(無いとUTCになる)
